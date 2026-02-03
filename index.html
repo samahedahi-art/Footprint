@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Iris Security Scan</title>
+
+<style>
+
+/* ================= الخلفية ================= */
+.watermark{
+  position:fixed;
+  inset:0;
+  background:url('background.jpeg') center/cover no-repeat;
+  opacity:.08;
+  z-index:-1;
+}
+
+/* ================= الجسم ================= */
+body{
+  margin:0;
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  background:#050505;
+  font-family:Tahoma;
+  color:#e6e6e6;
+}
+
+/* ================= البطاقة ================= */
+.card{
+  background:rgba(12,12,12,.88);
+  border:1px solid #00aaff;
+  border-radius:18px;
+  padding:26px;
+  width:90%;
+  max-width:420px;
+  text-align:center;
+  box-shadow:0 0 25px rgba(0,170,255,.25);
+}
+
+/* ================= زر ================= */
+.btn{
+  background:#00aaff;
+  border:none;
+  padding:10px 18px;
+  border-radius:10px;
+  cursor:pointer;
+  font-weight:bold;
+}
+
+/* ================= إطار العين ================= */
+.eye-frame{
+  position:relative;
+  width:180px;
+  height:180px;
+  margin:20px auto;
+  border-radius:50%;
+  overflow:hidden;
+  border:2px solid #00aaff;
+}
+
+/* توهج احترافي */
+.eye-frame::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+  box-shadow:0 0 35px #00aaff inset;
+  animation:glow 1.4s infinite alternate;
+}
+@keyframes glow{
+  from{opacity:.3}
+  to{opacity:.9}
+}
+
+/* صور + فيديو */
+.eye-img,.loading-img,video{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  object-fit:cover;
+}
+
+.loading-img,#eyeFull,#eyeVideo,#scanner{display:none}
+
+/* ================= خط المسح ================= */
+.scan-line{
+  position:absolute;
+  width:100%;
+  height:4px;
+  background:#00aaff;
+  animation:scan 1.2s linear infinite;
+}
+@keyframes scan{
+  from{top:-10%}
+  to{top:110%}
+}
+
+/* ================= نسبة التحميل ================= */
+.percent{
+  position:absolute;
+  inset:0;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  font-size:28px;
+  font-weight:bold;
+  color:#00aaff;
+  text-shadow:0 0 10px #00aaff;
+  display:none;
+  z-index:5;
+}
+
+/* ================= نص الحالة ================= */
+.status{
+  position:absolute;
+  bottom:8px;
+  width:100%;
+  font-size:12px;
+  text-align:center;
+}
+
+/* ================= اهتزاز ================= */
+@keyframes shake{
+  25%{transform:translateX(-6px)}
+  50%{transform:translateX(6px)}
+  75%{transform:translateX(-6px)}
+}
+.shake{animation:shake .4s}
+
+/* ================= نجاح أخضر ================= */
+.success-flash{
+  animation:flash .6s 2;
+}
+@keyframes flash{
+  from{background:#052b05}
+  to{background:#050505}
+}
+
+/* ================= Fade ================= */
+.fade{
+  animation:fadeIn .8s;
+}
+@keyframes fadeIn{
+  from{opacity:0}
+  to{opacity:1}
+}
+
+.msg{margin-top:12px;font-weight:bold}
+
+</style>
+</head>
+
+<body>
+
+<div class="watermark"></div>
+
+<div class="card" id="card">
+
+<!-- شاشة الترحيب -->
+<div id="welcome">
+  <h2>👋 أهلاً بكم في مشروعنا</h2>
+  <p>يرجى توثيق الهوية ببصمة العين للمتابعة</p>
+  <button class="btn" onclick="showScanner()">بدء التحقق</button>
+</div>
+
+<!-- شاشة الفحص -->
+<div id="scanner">
+
+  <h3>Iris Security Scan</h3>
+
+  <div class="eye-frame" id="eyeFrame">
+
+    <img src="eye-empty.jpg" class="eye-img">
+    <img id="loadingImg" class="loading-img" src="loading.gif">
+    <img id="eyeFull" class="eye-img" src="eye-full.jpg">
+
+    <video id="eyeVideo" src="eye.mp4" muted playsinline></video>
+
+    <div id="scanLine" class="scan-line"></div>
+    <div id="percent" class="percent">0%</div>
+    <div id="statusText" class="status"></div>
+
+  </div>
+
+  <button id="scanBtn" class="btn" onclick="startScan()">ابدأ المسح</button>
+  <div id="msg" class="msg"></div>
+
+</div>
+
+</div>
+
+
+<!-- الأصوات -->
+<audio id="touchSound" src="touch.mp3"></audio>
+<audio id="rejectSound" src="reject.mp3"></audio>
+<audio id="successSound" src="success.mp3"></audio>
+
+<script>
+
+const welcome = document.getElementById("welcome");
+const scanner = document.getElementById("scanner");
+const eyeFrame = document.getElementById("eyeFrame");
+
+const scanBtn = document.getElementById("scanBtn");
+const loadingImg = document.getElementById("loadingImg");
+const eyeFull = document.getElementById("eyeFull");
+const eyeVideo = document.getElementById("eyeVideo");
+
+const percent = document.getElementById("percent");
+const msg = document.getElementById("msg");
+const scanLine = document.getElementById("scanLine");
+const statusText = document.getElementById("statusText");
+const card = document.getElementById("card");
+
+const touchSound = document.getElementById("touchSound");
+const rejectSound = document.getElementById("rejectSound");
+const successSound = document.getElementById("successSound");
+
+let firstTry = true;
+let scanning = false;
+
+function showScanner(){
+  welcome.style.display="none";
+  scanner.style.display="block";
+}
+
+function beep(){
+  touchSound.currentTime=0;
+  touchSound.play();
+}
+
+function startScan(){
+
+  if(scanning) return;
+  scanning=true;
+
+  percent.style.display="flex";
+  scanLine.style.display="block";
+  loadingImg.style.display="block";
+  msg.innerHTML="";
+
+  /* صورة مختلفة للمحاولة الثانية */
+  if(firstTry){
+    loadingImg.src="loading.gif";
+    statusText.innerText="Scanning Iris...";
+  }else{
+    loadingImg.src="eye2.jpg";
+    statusText.innerText="Scanning Second Eye...";
+  }
+
+  let progress=0;
+
+  const timer=setInterval(()=>{
+
+    progress+=10;
+    percent.innerText=progress+"%";
+
+    if(progress%20===0) beep();
+
+    if(progress>=100){
+
+      clearInterval(timer);
+
+      statusText.innerText="Processing biometric data...";
+
+      /* تأخير احترافي قبل النتيجة */
+      setTimeout(()=>{
+
+        loadingImg.style.display="none";
+        scanLine.style.display="none";
+        percent.style.display="none";
+
+        /* المحاولة الأولى فشل */
+        if(firstTry){
+          rejectSound.play();
+          eyeFrame.classList.add("shake");
+
+          msg.innerHTML="❌ فشل التحقق<br>سيتم فحص العين الأخرى";
+
+          setTimeout(()=>eyeFrame.classList.remove("shake"),400);
+
+          firstTry=false;
+          scanning=false;
+          return;
+        }
+
+        /* نجاح */
+        successSound.play();
+
+        card.classList.add("success-flash");
+        scanBtn.style.display="none";
+
+        msg.innerHTML = `
+ACCESS GRANTED ✔<br><br>
+✔ تم التحقق بنجاح<br>
+كان من الممكن استغلال بياناتك بشكل غير آمن<br>
+ونهكرك بس احنا طيبين مانسويها و نظامنا يحميك دائمًا 🔐
+`;
+
+        eyeFull.style.display="block";
+
+        setTimeout(()=>{
+          eyeFull.style.display="none";
+          eyeVideo.style.display="block";
+          eyeVideo.classList.add("fade");
+          eyeVideo.play();
+        },1500);
+
+        scanning=false;
+
+      },2500); // ⬅️ انتظار أطول بعد العين الثانية
+    }
+
+  },200);
+}
+
+</script>
+
+</body>
+</html>
